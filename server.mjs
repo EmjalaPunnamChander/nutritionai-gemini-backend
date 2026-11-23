@@ -114,7 +114,11 @@ async function analyzeFood(image) {
 
   if (!response.ok) {
     const details = await response.json().catch(() => null);
-    console.error("Gemini request failed:", response.status, details?.error?.status ?? "");
+    console.error(
+      "Gemini request failed:",
+      response.status,
+      details?.error?.status ?? ""
+    );
 
     if (response.status === 429) {
       return {
@@ -273,9 +277,25 @@ async function processTelegramMessage(message) {
     }
 
     const analysis = await analyzeFood(image);
-    replyText = analysis.status === 200
-      ? await writeLlamaReply(analysis.body)
-      : analysis.body.error;
+
+    if (analysis.status !== 200) {
+      replyText = analysis.body.error;
+    } else {
+      const meal = analysis.body;
+
+      try {
+        replyText = await writeLlamaReply(meal);
+      } catch {
+        console.error("Llama reply failed; sending Gemini results.");
+        replyText = [
+          meal.title,
+          `Foods: ${meal.foods.join(", ") || "None detected"}`,
+          `Estimated nutrition: ${meal.calories} kcal`,
+          `Protein: ${meal.protein} g | Carbs: ${meal.carbs} g | Fat: ${meal.fat} g`,
+          meal.uncertainty
+        ].join("\n");
+      }
+    }
   } catch {
     console.error("Telegram meal processing failed.");
     replyText = "I couldn’t analyse that photo right now. Please try again.";
@@ -302,10 +322,12 @@ const server = http.createServer(async (req, res) => {
         req.iterator({ destroyOnReturn: false }),
         MAX_WEBHOOK_BYTES
       );
+
       if (!body) {
         res.setHeader("Connection", "close");
         return sendJson(res, 413, { error: "Webhook request is too large." });
       }
+
       update = JSON.parse(body.toString("utf8"));
     } catch {
       return sendJson(res, 400, { error: "Invalid webhook request." });
@@ -328,6 +350,7 @@ const server = http.createServer(async (req, res) => {
 
   const contentType = (req.headers["content-type"] || "")
     .split(";")[0].trim().toLowerCase();
+
   if (contentType !== "image/jpeg") {
     return sendJson(res, 415, { error: "Please upload a JPEG image." });
   }
@@ -355,6 +378,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, result.status, result.body);
   } catch (error) {
     console.error("NutritionAI error:", error.message);
+
     if (!res.destroyed) {
       return sendJson(res, 500, {
         error: "Unable to analyse this image. Please try again."

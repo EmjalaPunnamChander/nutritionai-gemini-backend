@@ -46,6 +46,7 @@ function checkRateLimit(req) {
   }
 
   if (record.count >= MAX_REQUESTS) return false;
+
   record.count++;
   return true;
 }
@@ -65,8 +66,10 @@ async function readLimited(stream, limit) {
 
 function isJpeg(image) {
   return image.length >= 4 &&
-    image[0] === 0xff && image[1] === 0xd8 &&
-    image[image.length - 2] === 0xff && image[image.length - 1] === 0xd9;
+    image[0] === 0xff &&
+    image[1] === 0xd8 &&
+    image[image.length - 2] === 0xff &&
+    image[image.length - 1] === 0xd9;
 }
 
 async function analyzeFood(image) {
@@ -74,8 +77,11 @@ async function analyzeFood(image) {
 
   for (const delay of [0, 1000, 2000]) {
     if (delay) {
-      await new Promise(resolve => setTimeout(resolve, delay + Math.random() * 250));
+      await new Promise(resolve => {
+        setTimeout(resolve, delay + Math.random() * 250);
+      });
     }
+
     if (signal.aborted) break;
 
     try {
@@ -89,7 +95,9 @@ async function analyzeFood(image) {
 
   return {
     status: 503,
-    body: { error: "Gemini is temporarily unavailable. Please try again in a few minutes." }
+    body: {
+      error: "Gemini is temporarily unavailable. Please try again in a few minutes."
+    }
   };
 }
 
@@ -188,7 +196,8 @@ function validWebhookSecret(value) {
 
   const expected = Buffer.from(secret);
   const received = Buffer.from(value);
-  return expected.length === received.length && timingSafeEqual(expected, received);
+  return expected.length === received.length &&
+    timingSafeEqual(expected, received);
 }
 
 async function telegramCall(method, body) {
@@ -210,7 +219,7 @@ async function telegramCall(method, body) {
   return data.result;
 }
 
-async function writeLlamaReply(meal) {
+async function writeLlamaReply(meal, timeoutMs = 25000) {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || !apiToken) {
@@ -241,7 +250,7 @@ async function writeLlamaReply(meal) {
         ],
         max_tokens: 350
       }),
-      signal: AbortSignal.timeout(25000)
+      signal: AbortSignal.timeout(timeoutMs)
     }
   );
 
@@ -343,6 +352,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     let update;
+
     try {
       const body = await readLimited(
         req.iterator({ destroyOnReturn: false }),
@@ -401,7 +411,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     const result = await analyzeFood(image);
-    return sendJson(res, result.status, result.body);
+
+    if (result.status !== 200) {
+      return sendJson(res, result.status, result.body);
+    }
+
+    try {
+      const narration = await writeLlamaReply(result.body, 8000);
+      return sendJson(res, 200, { ...result.body, narration });
+    } catch {
+      console.error("Llama narration unavailable; returning Gemini estimates.");
+      return sendJson(res, 200, result.body);
+    }
   } catch (error) {
     console.error("NutritionAI error:", error.message);
 

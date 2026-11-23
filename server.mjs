@@ -70,6 +70,30 @@ function isJpeg(image) {
 }
 
 async function analyzeFood(image) {
+  const signal = AbortSignal.timeout(60000);
+
+  for (const delay of [0, 1000, 2000]) {
+    if (delay) {
+      await new Promise(resolve => setTimeout(resolve, delay + Math.random() * 250));
+    }
+    if (signal.aborted) break;
+
+    try {
+      const result = await analyzeFoodOnce(image, signal);
+      if (result.status !== 503) return result;
+    } catch (error) {
+      if (!signal.aborted) throw error;
+      break;
+    }
+  }
+
+  return {
+    status: 503,
+    body: { error: "Gemini is temporarily unavailable. Please try again in a few minutes." }
+  };
+}
+
+async function analyzeFoodOnce(image, signal) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is missing.");
 
@@ -108,7 +132,7 @@ async function analyzeFood(image) {
           maxOutputTokens: 1024
         }
       }),
-      signal: AbortSignal.timeout(60000)
+      signal
     }
   );
 
@@ -119,6 +143,8 @@ async function analyzeFood(image) {
       response.status,
       details?.error?.status ?? ""
     );
+
+    if (response.status === 503) return { status: 503 };
 
     if (response.status === 429) {
       return {

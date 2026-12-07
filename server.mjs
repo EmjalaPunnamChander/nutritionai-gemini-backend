@@ -1,6 +1,10 @@
+// Documentation: WhatsApp Health Assessment Assistant / FreshPlate AI.
+// Successful Telegram cloud integration and Android analysis service.
+// Comments added retrospectively; application logic is unchanged.
 import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
 
+// Deployment configuration, image/webhook limits and in-memory rate limiting.
 const PORT = Number(process.env.PORT || 10000);
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_WEBHOOK_BYTES = 128 * 1024;
@@ -8,8 +12,10 @@ const MAX_REQUESTS = 5;
 const WINDOW_MS = 60 * 1000;
 const rateLimits = new Map();
 
+// Numerical fields checked against the expected nutrition response.
 const nutritionFields = ["calories", "protein", "carbs", "fat"];
 
+// Structured response contract for Gemini; values remain estimates.
 const nutritionSchema = {
   type: "object",
   properties: {
@@ -27,6 +33,7 @@ const nutritionSchema = {
   ]
 };
 
+// Send a JSON response with caching disabled for meal data.
 function sendJson(res, status, data) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -35,6 +42,7 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
+// Limit requests per socket IP within a minute; proxies can share IP addresses.
 function checkRateLimit(req) {
   const ip = req.socket.remoteAddress || "unknown";
   const now = Date.now();
@@ -51,6 +59,7 @@ function checkRateLimit(req) {
   return true;
 }
 
+// Read a stream while enforcing a maximum byte count.
 async function readLimited(stream, limit) {
   const chunks = [];
   let size = 0;
@@ -64,6 +73,7 @@ async function readLimited(stream, limit) {
   return Buffer.concat(chunks, size);
 }
 
+// Check JPEG boundary markers; this is not full image validation.
 function isJpeg(image) {
   return image.length >= 4 &&
     image[0] === 0xff &&
@@ -72,6 +82,7 @@ function isJpeg(image) {
     image[image.length - 1] === 0xd9;
 }
 
+// Retry temporary Gemini HTTP 503 responses with an overall time limit.
 async function analyzeFood(image) {
   const signal = AbortSignal.timeout(60000);
 
@@ -101,7 +112,9 @@ async function analyzeFood(image) {
   };
 }
 
+// Send a meal JPEG to Gemini and validate the returned structured estimates.
 async function analyzeFoodOnce(image, signal) {
+  // Load the API credential from the server environment.
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is missing.");
 
@@ -164,6 +177,7 @@ async function analyzeFoodOnce(image, signal) {
     throw new Error("Gemini could not analyse the image.");
   }
 
+  // Extract the generated text and check that all expected fields are present.
   const result = await response.json();
   const parts = result.candidates?.[0]?.content?.parts ?? [];
   const output = parts
@@ -190,6 +204,7 @@ async function analyzeFoodOnce(image, signal) {
   return { status: 200, body: analysis };
 }
 
+// Authenticate Telegram webhook requests using a timing-safe secret comparison.
 function validWebhookSecret(value) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (!secret || typeof value !== "string") return false;
@@ -200,6 +215,7 @@ function validWebhookSecret(value) {
     timingSafeEqual(expected, received);
 }
 
+// Send requests to the Telegram Bot API using an environment-supplied token.
 async function telegramCall(method, body) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is missing.");
@@ -219,6 +235,7 @@ async function telegramCall(method, body) {
   return data.result;
 }
 
+// Use Cloudflare-hosted Llama to phrase the supplied analysis, not to measure nutrition.
 async function writeLlamaReply(meal, timeoutMs = 25000) {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_API_TOKEN;
@@ -264,6 +281,7 @@ async function writeLlamaReply(meal, timeoutMs = 25000) {
   return reply;
 }
 
+// Accept private-chat messages, select a meal photo and return an analysis to that chat.
 async function processTelegramMessage(message) {
   if (message?.chat?.type !== "private") return;
 
@@ -272,6 +290,7 @@ async function processTelegramMessage(message) {
     text: text.slice(0, 4000)
   });
 
+  // Choose the largest suitable photo variant within the configured size limit.
   const photos = message.photo ?? [];
   const photo = [...photos].reverse().find(
     item => !item.file_size || item.file_size <= MAX_IMAGE_BYTES
@@ -287,6 +306,7 @@ async function processTelegramMessage(message) {
   let replyText;
 
   try {
+    // Resolve the photo ID and download the original Telegram file.
     const file = await telegramCall("getFile", { file_id: photo.file_id });
     if (!file?.file_path) throw new Error("Telegram returned no photo path.");
 
@@ -311,6 +331,7 @@ async function processTelegramMessage(message) {
       return;
     }
 
+    // Run the same cloud meal-analysis routine used by the Android endpoint.
     const analysis = await analyzeFood(image);
 
     if (analysis.status !== 200) {
@@ -321,6 +342,7 @@ async function processTelegramMessage(message) {
       try {
         replyText = await writeLlamaReply(meal);
       } catch {
+        // If narration fails, return the structured Gemini estimates directly.
         console.error("Llama reply failed; sending Gemini results.");
         replyText = [
           meal.title,
@@ -339,6 +361,7 @@ async function processTelegramMessage(message) {
   await reply(replyText);
 }
 
+// Expose the health check, Telegram webhook and Android image-analysis routes.
 const server = http.createServer(async (req, res) => {
   const path = (req.url || "/").split("?")[0];
 
@@ -346,6 +369,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { status: "ok" });
   }
 
+  // Validate the incoming webhook before acknowledging and processing its update.
   if (req.method === "POST" && path === "/telegram/webhook") {
     if (!validWebhookSecret(req.headers["x-telegram-bot-api-secret-token"])) {
       return sendJson(res, 403, { error: "Forbidden." });
@@ -369,6 +393,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { error: "Invalid webhook request." });
     }
 
+    // Acknowledge Telegram promptly; process the photo asynchronously.
     sendJson(res, 200, { ok: true });
     void processTelegramMessage(update?.message).catch(() => {
       console.error("Could not send Telegram reply.");
@@ -380,10 +405,12 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 404, { error: "Endpoint not found." });
   }
 
+  // Apply the image endpoint's request limit before reading the upload.
   if (!checkRateLimit(req)) {
     return sendJson(res, 429, { error: "Too many requests. Try again later." });
   }
 
+  // Check the declared media type before accepting the JPEG body.
   const contentType = (req.headers["content-type"] || "")
     .split(";")[0].trim().toLowerCase();
 
@@ -434,6 +461,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Bind to the deployment port and listen for incoming requests.
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`NutritionAI backend running on port ${PORT}`);
 });

@@ -6,7 +6,7 @@ Component 011 — individual messaging integration and Android project evidence.
 - `backends/telegram-gemini/server.mjs`: recovered Gemini analysis, Telegram webhook, Cloudflare Llama narration, validation and retries. This is the successful cloud integration.
 - `backends/earlier-openai/server.mjs`: earlier direct Android meal-analysis backend using OpenAI. It is not the historical WhatsApp Web bridge.
 - Each backend has its original package manifest and README in its own directory. Root backend files are retained so the branch still contains the original service layout.
-- `android/`: Android project snapshot, with original Gradle folder structure. Full local source and binary assets still need to be pushed from the supplied ZIP.
+- `android/`: Android project snapshot, with original Gradle folder structure. The uploaded snapshot was verified on 7 December 2026: 47 files, including Kotlin source, Gradle configuration, TensorFlow Lite model and labels. See `android/MyApplication/FILE_INDEX.md` for the file descriptions.
 - `docs/`: documentation describing available files, earlier stages and limitations.
 
 ## Development history and limitations

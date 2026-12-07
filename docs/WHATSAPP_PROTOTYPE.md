@@ -1,0 +1,3 @@
+# Earlier WhatsApp prototype
+
+Documented in the Component 010 presentation: Android result sharing; Node.js whatsapp-web.js QR-linked session; Flask Python request routing; food-name and meal-photo analysis; portion adjustments and follow-up questions. Live text and image replies were captured. Official Meta verification SMS did not arrive; Twilio inbound webhook setup remained incomplete. Telegram replaced the blocked official messaging route. The original Flask and Node bridge source files are unavailable; this page is documentation, not a reconstruction or historical commit. The recovered cloud backends are provided separately.

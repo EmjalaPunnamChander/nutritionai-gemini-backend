@@ -17,3 +17,7 @@ This personal documentation branch contains the Android Studio project, the succ
 The Android snapshot and cloud code are available as separate files. The original WhatsApp Flask and Node.js bridge source is unavailable; the description is based on documented project evidence. Telegram was the successful alternative messaging solution. Comments and documentation were added retrospectively with AI assistance. The Android upload was verified on 7 December 2026, not independently compiled or tested. Nutrition estimates are not clinically validated.
 
 This branch is for assessment and documentation. The deployed main branch remains unchanged. Do not commit secrets. Repository access is restricted to authorised collaborators.
+
+## Built with Llama
+
+The earlier Android prototype used Llama 3.2 1B Instruct with ExecuTorch. See models/LICENSE for licence terms.

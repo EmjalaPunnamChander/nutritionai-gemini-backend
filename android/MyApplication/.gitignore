@@ -1,0 +1,27 @@
+# FreshPlate AI: Git exclusions for local build and IDE files.
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Keep credentials, signing material and local environment out of Git.
+.env
+.env.*
+secrets.properties
+**/secrets.properties
+*.jks
+*.keystore
+*.pem
+*.p12
+*.key
